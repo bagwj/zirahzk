@@ -1,0 +1,603 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>GERAM: Satwa Rongsok</title>
+<style>
+  :root { --ink:#2b1d14; --paper:#f6ead0; --rust:#a8421f; --mint:#7fb89a; --must:#e0a030; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; overflow:hidden; background:#1d1512; color:var(--paper);
+    font:16px/1.4 "Trebuchet MS",system-ui,sans-serif; }
+  canvas { position:fixed; inset:0; display:block; touch-action:none; }
+  button { font:inherit; font-weight:700; color:var(--ink); background:var(--paper); border:2px solid var(--ink);
+    border-radius:8px; padding:6px 12px; cursor:pointer; min-height:36px; }
+  button:hover:not(:disabled) { background:#fff8e6; }
+  button:disabled { opacity:.5; cursor:default; }
+  button:focus-visible { outline:3px solid var(--must); outline-offset:2px; }
+  [hidden] { display:none !important; }
+
+  #shop { position:fixed; right:0; top:0; bottom:0; width:min(460px,46vw); padding:16px; overflow:auto;
+    background:var(--paper); color:var(--ink); border-left:6px double var(--rust); }
+  #shop h1 { margin:0; font-size:30px; letter-spacing:.08em; color:var(--rust); }
+  #shop h2 { font-size:16px; margin:14px 0 6px; }
+  .row { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin:10px 0; }
+  .stats div { background:#ead9b4; border-radius:8px; padding:6px 8px; font-size:13px; }
+  .stats b { display:block; font-size:20px; }
+  .tab[aria-pressed=true], .tab[aria-pressed=true]:hover { background:var(--rust); color:#fff; }
+  .part { background:#ead9b4; border-left:8px solid var(--c); border-radius:8px; padding:8px 10px; margin:6px 0; }
+  .part.on { box-shadow:inset 0 0 0 2px var(--rust); }
+  .part small { display:block; margin-bottom:6px; }
+  #go { width:100%; font-size:20px; padding:12px; background:var(--rust); color:#fff; margin-top:10px; }
+  #go:hover { background:#8d3517; }
+
+  #hud { position:fixed; inset:0; pointer-events:none; }
+  #hud button { pointer-events:auto; }
+  .bar { width:min(320px,60vw); height:20px; background:#000a; border:2px solid var(--paper); border-radius:10px;
+    overflow:hidden; margin:4px 0 8px; }
+  .bar i { display:block; height:100%; background:var(--mint); }
+  #pbar i { background:var(--must); }
+  #pbar.hot i { background:#ff5a2a; }
+  #tl { position:absolute; left:16px; top:12px; font-weight:700; text-shadow:0 1px 3px #000; }
+  #tr { position:absolute; right:16px; top:12px; }
+  #msg { position:absolute; left:0; right:0; top:22%; text-align:center; font-size:clamp(24px,5vw,46px);
+    font-weight:700; text-shadow:0 3px 10px #000; }
+  #pad { position:absolute; right:16px; bottom:16px; display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  #pad button { min-width:104px; min-height:60px; opacity:.92; touch-action:none; user-select:none; }
+  #pad kbd { display:block; font:12px monospace; font-weight:400; }
+  .num { position:fixed; font-weight:700; font-size:22px; text-shadow:0 2px 3px #000; pointer-events:none;
+    animation:up .7s ease-out forwards; }
+  @keyframes up { to { transform:translateY(-50px); opacity:0; } }
+
+  #end { position:fixed; inset:0; display:grid; place-items:center; background:#000a; }
+  #end > div { background:var(--paper); color:var(--ink); padding:24px; border-radius:14px; width:min(440px,92vw);
+    border:6px double var(--rust); max-height:90vh; overflow:auto; }
+  #load { position:fixed; inset:0; display:grid; place-items:center; text-align:center; padding:20px; }
+
+  @media (orientation:portrait) {
+    #shop { width:100%; top:42%; border-left:0; border-top:6px double var(--rust); }
+    .stats { grid-template-columns:1fr 1fr; }
+  }
+  @media (prefers-reduced-motion:reduce) { .num { animation-timing-function:steps(1,end); } }
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"},"integrity":{"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js":"sha384-IDC7sAMAIMB/TZ6dgKKPPAKZ2bXXXP8+FBMBC8cU319eBhKITx+PaalhfDkDNH28"}}</script>
+</head>
+<body>
+<div id="load">Memuat... Three.js diambil dari CDN, jadi perlu koneksi internet.</div>
+<main id="shop" hidden></main>
+<div id="hud" hidden>
+  <div id="tl">
+    <div id="wave"></div>
+    <div>Daya tahan</div><div class="bar" id="hbar"><i></i></div>
+    <div id="ptxt">Tekanan uap</div><div class="bar" id="pbar"><i></i></div>
+  </div>
+  <div id="tr"><button id="quit">Menyerah</button></div>
+  <div id="msg" role="status"></div>
+  <div id="pad">
+    <button data-act="mel">Cakar<kbd>J / klik kiri</kbd></button>
+    <button data-act="sht">Tembak<kbd>K / klik kanan</kbd></button>
+    <button data-act="dash">Terjang<kbd>Spasi</kbd></button>
+    <button data-act="vent">Buang Uap<kbd>L (min. 30%)</kbd></button>
+  </div>
+</div>
+<div id="end" role="dialog" aria-modal="true" aria-labelledby="endt" hidden><div></div></div>
+
+<script type="module">
+import * as T from 'three';
+
+/* ---------- Data & aturan ---------- */
+const SLOT = ['Kepala', 'Badan', 'Kaki Depan', 'Kaki Belakang', 'Taring/Cula', 'Punggung'];
+const FAM = [
+  { n:'Macan',  c:'#7fb89a', k:'mel', t:'cakaran',    vent:'uap panas, damage 1,5x' },
+  { n:'Landak', c:'#e0a030', k:'sht', t:'tembakan',   vent:'ledakan plus serpihan baut' },
+  { n:'Badak',  c:'#c0623f', k:'hp',  t:'daya tahan', vent:'ledakan plus pulih' },
+];
+const NAME = [
+  ['Kepala Panci', 'Kepala Bor', 'Kepala Ember'], ['Tabung Gas', 'Kotak Perkakas', 'Drum Kompos'],
+  ['Cakar Garpu', 'Cakar Obeng', 'Kaki Pot'], ['Paha Teko', 'Kaki Dongkrak', 'Sepatu Bot'],
+  ['Rahang Capit', 'Rahang Tang', 'Cula Sekop'], ['Pelontar Sambal', 'Meriam Paku', 'Gembor Kembar'],
+];
+const BASE = [{ hp:20, sht:6 }, { hp:80 }, { hp:10, mel:6 }, { hp:30, spd:1 }, { mel:10 }, { sht:8 }];
+const MEL = [{ reach:2.4, arc:1.5, d:1, cd:.36 }, { reach:2.6, arc:1, d:1.5, cd:.52 }, { reach:3.2, arc:.8, d:1.1, cd:.42 }];
+const GUN = [{ n:3, spread:.22, d:.45, v:15, cd:.5 }, { n:1, spread:0, d:1, v:26, cd:.38 }, { n:2, spread:.1, d:.38, v:18, cd:.26 }];
+const LABEL = { hp:'Daya tahan', mel:'Cakaran', sht:'Tembakan', spd:'Laju' };
+
+const maxLv = p => p.r * 5;
+const upCost = p => 10 * p.l * p.r;
+const scrapVal = p => 8 * p.l * p.r;
+function partStat(p) {
+  const m = (1 + .35 * (p.r - 1)) * (1 + .12 * (p.l - 1)), o = {};
+  for (const k in BASE[p.s]) o[k] = BASE[p.s][k] * m;
+  return o;
+}
+function buildStat(parts) {
+  const o = { hp:0, mel:0, sht:0, spd:0, n:[0, 0, 0] };
+  for (const p of parts) { o.n[p.f]++; const s = partStat(p); for (const k in s) o[k] += s[k]; }
+  o.n.forEach((n, f) => { if (n >= 3) o[FAM[f].k] *= n >= 5 ? 1.4 : 1.2; });
+  return o;
+}
+function freshSave() {
+  const parts = [[0,0],[1,1],[2,2],[3,0],[4,1],[5,2],[4,0],[5,1]].map(([s, f], i) => ({ id:i + 1, s, f, l:1, r:1 }));
+  return { parts, eq:[1, 2, 3, 4, 5, 6], baut:30, stage:1 };
+}
+function parseSave(txt) {
+  try {
+    const s = JSON.parse(txt), int = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
+    if (s.parts.every(p => int(p.id, 1, 1e9) && int(p.s, 0, 5) && int(p.f, 0, 2) && int(p.r, 1, 3) && int(p.l, 1, maxLv(p)))
+      && s.eq.length === 6 && s.eq.every((id, i) => s.parts.some(p => p.id === id && p.s === i))
+      && int(s.baut, 0, 1e9) && int(s.stage, 1, 1e6)) return s;
+  } catch {}
+  return freshSave();
+}
+
+/* ---------- Model satwa, semua dari bentuk dasar. Menghadap +z, telapak kaki tepat 1 di bawah pangkalnya. ---------- */
+const geo = {}, mat = {};
+const MAT = c => mat[c] ??= new T.MeshStandardMaterial({ color:c, roughness:.5, metalness:.2 });
+function add(g, kind, args, c, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+  const m = new T.Mesh(geo[kind + args] ??= new T[kind + 'Geometry'](...args), MAT(c));
+  m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; g.add(m); return m;
+}
+const cyl = (g, a, b, h, ...r) => add(g, 'Cylinder', [a, b, h, 18], ...r);
+const box = (g, w, h, d, ...r) => add(g, 'Box', [w, h, d], ...r);
+const sph = (g, r, ...q) => add(g, 'Sphere', [r, 18, 12], ...q);
+const tor = (g, r, t, ...q) => add(g, 'Torus', [r, t, 8, 20], ...q);
+const EN = '#7fb89a', CR = '#f3e7cb', CU = '#b46a3c', MU = '#e0a030', ST = '#565c66', TC = '#c0623f', LF = '#6a9a45', DK = '#2e2622', WD = '#8a5a34';
+const H = Math.PI / 2, RD = '#b5301f', EYE = new T.MeshBasicMaterial({ color:'#ffd23e' });
+function glare(g, y, z, dx) {
+  for (const s of [-1, 1]) { box(g, .17, .07, .06, MU, s * dx, y, z, 0, 0, s * .35).material = EYE; box(g, .21, .05, .1, DK, s * dx, y + .075, z, 0, 0, s * .35); }
+}
+const claws = (g, z) => { for (const i of [-1, 0, 1]) add(g, 'Cone', [.035, .2, 8], CR, i * .08, -.955, z, H); };
+const hex = (g, r, w, y) => add(g, 'Cylinder', [r, r, w, 6], MU, 0, y, 0, 0, 0, H);
+const BEAST = [
+  [ g => { cyl(g, .2, .27, .44, CU, 0, -.06, .04, 1.1); sph(g, .37, EN, 0, .1, .32); tor(g, .37, .035, CR, 0, .1, .24);
+           box(g, .36, .22, .4, CR, 0, -.03, .66); sph(g, .07, DK, 0, .08, .87);
+           for (const s of [-1, 1]) { sph(g, .14, CU, s * .27, .45, .2).scale.z = .4; box(g, .04, .05, .22, DK, s * .35, .06, .42, 0, s * .4); }
+           for (const i of [-1, 0, 1]) box(g, .05, .05, .24, DK, i * .12, .42 - Math.abs(i) * .03, .42, .5);
+           glare(g, .21, .66, .16); },
+    g => { cyl(g, .17, .24, .44, ST, 0, -.06, .04, 1.1); box(g, .5, .42, .52, MU, 0, .1, .28); box(g, .52, .08, .3, DK, 0, .1, .2);
+           cyl(g, .1, .2, .28, ST, 0, .02, .66, H); cyl(g, .02, .05, .24, DK, 0, .02, .9, H);
+           for (const s of [-1, 1]) { cyl(g, .12, .12, .06, ST, s * .24, .36, .12, H); cyl(g, .05, .05, .07, DK, s * .24, .36, .12, H); }
+           glare(g, .22, .56, .15); },
+    g => { cyl(g, .25, .33, .44, LF, 0, -.06, .04, 1.1); cyl(g, .25, .37, .7, TC, 0, .06, .42, H); tor(g, .37, .04, CR, 0, .06, .08);
+           box(g, .38, .26, .2, CR, 0, -.02, .8);
+           for (const s of [-1, 1]) add(g, 'Cone', [.1, .28, 8], LF, s * .27, .42, .1, 0, 0, -s * .35);
+           glare(g, .22, .58, .25); } ],
+  [ g => { cyl(g, .42, .42, 1.1, EN, 0, 0, 0, H); for (const s of [-1, 1]) sph(g, .42, EN, 0, 0, s * .55);
+           for (const z of [-.5, -.25, 0, .25, .5]) tor(g, .415, .035, DK, 0, 0, z); tor(g, .3, .05, CU, 0, 0, .86); },
+    g => { box(g, .8, .62, 1.3, ST); box(g, .84, .14, 1.34, MU, 0, .1); box(g, .5, .14, .6, DK, 0, .37, -.1);
+           for (const s of [-1, 1]) for (let i = 0; i < 10; i++)
+             add(g, 'Cone', [.04, .8, 6], i % 3 ? CR : ST, s * (.3 + i % 2 * .12), .4 - i % 2 * .16, -.6 + i * .11, -.85, 0, -s * .55); },
+    g => { cyl(g, .5, .5, 1.1, LF, 0, 0, 0, H); for (const s of [-1, 1]) sph(g, .5, LF, 0, 0, s * .52).scale.z = .6;
+           for (const z of [-.5, 0, .5]) tor(g, .5, .045, WD, 0, 0, z);
+           for (const s of [-1, 1]) for (const z of [-.42, .42]) box(g, .08, .52, .62, TC, s * .52, .14, z, 0, 0, s * .3); } ],
+  [ g => { sph(g, .26, EN, 0, -.08).scale.set(.75, 1.2, 1.1); cyl(g, .1, .08, .42, CU, 0, -.42, .03, -.15); sph(g, .1, DK, 0, -.62, .06);
+           cyl(g, .08, .1, .32, CR, 0, -.76, .05); box(g, .28, .14, .36, EN, 0, -.93, .1); claws(g, .36); },
+    g => { hex(g, .2, .24, -.08); cyl(g, .09, .09, .5, ST, 0, -.38); hex(g, .14, .18, -.6); cyl(g, .08, .1, .28, ST, 0, -.76, .02);
+           box(g, .26, .12, .32, DK, 0, -.94, .08); claws(g, .32); },
+    g => { cyl(g, .25, .2, .4, TC, 0, -.16); cyl(g, .21, .17, .36, WD, 0, -.5); cyl(g, .26, .2, .3, TC, 0, -.78); cyl(g, .27, .27, .1, CR, 0, -.95);
+           for (const i of [-1, 0, 1]) sph(g, .07, DK, i * .13, -.93, .24); } ],
+  [ g => { sph(g, .3, EN, 0, -.1).scale.set(.7, 1.15, 1.15); cyl(g, .1, .08, .44, CU, 0, -.48, -.1, .45); sph(g, .1, DK, 0, -.66, -.2);
+           cyl(g, .07, .09, .36, CR, 0, -.78, -.12, -.4); box(g, .26, .14, .36, EN, 0, -.93, .03); claws(g, .28); },
+    g => { hex(g, .2, .24, -.08); for (const a of [-.45, .45]) box(g, .1, .56, .1, ST, 0, -.36, 0, a); hex(g, .08, .16, -.36);
+           box(g, .3, .08, .4, ST, 0, -.64); cyl(g, .1, .1, .26, ST, 0, -.78); box(g, .3, .12, .44, MU, 0, -.94, .04); },
+    g => { sph(g, .32, LF, 0, -.1).scale.set(.8, 1.1, 1.05); cyl(g, .2, .2, .5, DK, 0, -.62); cyl(g, .23, .23, .08, CR, 0, -.38); box(g, .32, .2, .52, DK, 0, -.9, .1); } ],
+  [ g => { box(g, .28, .07, .5, ST, 0, -.08, .08); for (const s of [-1, 1]) { box(g, .05, .06, .3, ST, s * .11, -.06, .42);
+           add(g, 'Cone', [.04, .2, 8], CR, s * .11, .04, .54); add(g, 'Cone', [.045, .24, 8], CR, s * .13, -.06, .3, Math.PI); } },
+    g => { cyl(g, .1, .1, .14, DK, 0, -.06, .16); for (const s of [-1, 1]) { box(g, .1, .08, .36, RD, s * .12, -.06, 0, 0, s * .2);
+           box(g, .09, .1, .36, ST, s * .1, -.06, .38, 0, -s * .25); add(g, 'Cone', [.05, .2, 4], ST, s * .07, -.06, .6, H); } },
+    g => { cyl(g, .05, .08, .34, WD, 0, .32, .27, .6); box(g, .28, .4, .05, ST, 0, .61, .46, .6); add(g, 'Cone', [.16, .3, 4], ST, 0, .9, .66, .6).scale.z = .25; } ],
+  [ g => { box(g, .56, .08, .5, CU, 0, .04); for (const s of [-1, 1]) { cyl(g, .13, .13, .5, RD, s * .17, .23, -.02, H);
+           cyl(g, .05, .13, .18, RD, s * .17, .23, .32, H); cyl(g, .06, .06, .1, LF, s * .17, .23, .45, H); } },
+    g => { box(g, .4, .1, .5, DK, 0, .05); box(g, .28, .28, .62, MU, 0, .24, -.04); cyl(g, .07, .07, .6, ST, 0, .26, .52, H);
+           cyl(g, .1, .1, .12, DK, 0, .26, .82, H); box(g, .12, .3, .16, ST, 0, .46, -.2); },
+    g => { box(g, .62, .08, .5, WD, 0, .04); for (const s of [-1, 1]) { cyl(g, .15, .17, .36, CR, s * .19, .26, -.08);
+           cyl(g, .035, .045, .46, ST, s * .19, .3, .26, 1.1); cyl(g, .1, .05, .09, TC, s * .19, .41, .48, 1.1); tor(g, .12, .025, ST, s * .19, .4, -.1, 0, H); } } ],
+];
+// Ekor ikut jenis Badan.
+const TAIL = [
+  g => { for (let i = 0; i < 6; i++) sph(g, .1 - i * .008, i % 2 ? DK : EN, 0, i * i * .018, -i * .16); sph(g, .13, CU, 0, .6, -.96).scale.y = .6; },
+  g => { for (let i = 0; i < 4; i++) sph(g, .07, DK, 0, -i * .04, -i * .12); box(g, .18, .13, .16, MU, 0, -.15, -.52);
+         for (const s of [-1, 1]) cyl(g, .02, .02, .14, ST, s * .05, -.15, -.65, H); },
+  g => { for (let i = 0; i < 5; i++) tor(g, .06, .03, LF, 0, -i * .09, -i * .05, H); sph(g, .1, TC, 0, -.48, -.24); },
+];
+function makeBeast(parts) {
+  const root = new T.Group(), rig = new T.Group(); root.add(rig);
+  const at = (make, x, y, z, parent = rig) => { const g = new T.Group(); g.position.set(x, y, z); make(g); parent.add(g); return g; };
+  const [he, bo, fr, bk, ta, gu] = parts.map(p => BEAST[p.s][p.f]);
+  at(bo, 0, 1.12, 0); const head = at(he, 0, 1.42, .8); at(ta, 0, -.12, .55, head);
+  root.userData = { rig, head, gun:at(gu, 0, 1.56, -.1), tail:at(TAIL[parts[1].f], 0, 1.25, -.9),
+    fl:at(fr, .4, 1, .52), fr:at(fr, -.4, 1, .52), bl:at(bk, .4, 1, -.55), br:at(bk, -.4, 1, -.55) };
+  return root;
+}
+
+/* ---------- Adegan ---------- */
+const $ = q => document.querySelector(q);
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const rnd = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.random() * a.length | 0];
+const R = 17;
+const gl = new T.WebGLRenderer({ antialias:true });
+gl.shadowMap.enabled = true; gl.setPixelRatio(Math.min(devicePixelRatio, 2));
+document.body.prepend(gl.domElement);
+const scene = new T.Scene(); scene.background = new T.Color('#1d1512'); scene.fog = new T.Fog('#1d1512', 26, 60);
+const cam = new T.PerspectiveCamera(45, 1, .1, 100);
+scene.add(new T.HemisphereLight('#ffe9c4', '#5a3b2a', 1.7));
+const sun = new T.DirectionalLight('#ffdca8', 2.4); sun.position.set(8, 18, 6); sun.castShadow = true;
+Object.assign(sun.shadow.camera, { left:-20, right:20, top:20, bottom:-20 }); sun.shadow.mapSize.set(2048, 2048); scene.add(sun);
+
+const CLOTH = ['#e08a6a', '#d9b45a', '#8fb56c'], TABLE = ['Meja Dapur', 'Meja Bengkel', 'Meja Kebun'];
+const cv = Object.assign(document.createElement('canvas'), { width:128, height:128 }), cx = cv.getContext('2d');
+cx.fillStyle = '#fff'; cx.fillRect(0, 0, 128, 128); cx.fillStyle = 'rgba(60,20,10,.3)';
+cx.fillRect(0, 0, 64, 128); cx.fillRect(0, 0, 128, 64);
+const tex = new T.CanvasTexture(cv); tex.wrapS = tex.wrapT = T.RepeatWrapping; tex.repeat.set(12, 12); tex.colorSpace = T.SRGBColorSpace;
+const cloth = new T.Mesh(new T.CircleGeometry(R + 1, 64), new T.MeshStandardMaterial({ map:tex, roughness:.95 }));
+cloth.rotation.x = -Math.PI / 2; cloth.receiveShadow = true; scene.add(cloth);
+const rim = new T.Mesh(new T.CylinderGeometry(R + 1.6, R + 1, 1.4, 64), MAT(WD)); rim.position.y = -.72; scene.add(rim);
+for (let i = 0; i < 22; i++) {
+  const a = i / 22 * Math.PI * 2, b = new T.Mesh(new T.SphereGeometry(.22, 10, 8), new T.MeshBasicMaterial({ color:pick(['#ffd98a', '#ffb36b', '#ffeec2']) }));
+  b.position.set(Math.cos(a) * 23, 6 + Math.sin(i * 1.7), Math.sin(a) * 23); scene.add(b);
+}
+const props = new T.Group(); scene.add(props);
+function layProps(stage) {
+  props.clear();
+  const make = [
+    g => { cyl(g, .9, .9, 2.4, '#4f7d5a', 0, 1.2); cyl(g, .3, .8, 1, '#4f7d5a', 0, 2.9); cyl(g, .32, .32, .3, MU, 0, 3.5); return 1; },
+    g => { cyl(g, 1, .85, 1.7, CR, 0, .85); tor(g, .5, .14, CR, 1.2, .9); cyl(g, .88, .88, .05, '#4a2c1a', 0, 1.69); return 1.1; },
+    g => { for (let i = 0; i < 5; i++) cyl(g, 1.5, 1, .16, i % 2 ? CR : EN, 0, .1 + i * .18); return 1.4; },
+    g => { cyl(g, .8, .8, 1.5, '#d8c7a0', 0, .75); cyl(g, .85, .85, .3, TC, 0, 1.6); return .95; },
+  ];
+  for (let i = 0; i < 5; i++) {
+    const g = new T.Group(), a = i * 1.257 + stage * .7, d = 8 + (i * stage) % 4;
+    g.userData.r = make[(i + stage) % 4](g); g.position.set(Math.cos(a) * d, 0, Math.sin(a) * d); props.add(g);
+  }
+}
+
+/* ---------- Suara ---------- */
+let ac;
+function sfx(f, dur, type = 'square', to = f / 2, vol = .06) {
+  ac ??= new AudioContext();
+  const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
+  o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur);
+}
+
+/* ---------- Pertarungan ---------- */
+// Kunci simpanan harus beda dari game lain di domain yang sama, karena localStorage dibagi per domain.
+let save = parseSave(localStorage.getItem('geram'));
+const store = () => localStorage.setItem('geram', JSON.stringify(save));
+const equipped = () => save.eq.map(id => save.parts.find(p => p.id === id));
+const G = { mode:'shop', ents:[], shots:[], bits:[], loot:[], freeze:0, shake:0, wave:0, next:0 };
+const keys = {}, act = {}, stick = { x:0, y:0, id:null };
+const ringGeo = new T.RingGeometry(.75, .95, 32), barGeo = new T.PlaneGeometry(1, .16), shotGeo = new T.SphereGeometry(.16, 10, 8), bitGeo = new T.BoxGeometry(.14, .14, .14);
+
+function spawn(parts, team, x, z, opt = {}) {
+  const st = buildStat(parts), root = makeBeast(parts), size = opt.boss ? 1.9 : 1;
+  const hp = st.hp * (team ? (opt.boss ? 2.2 : .35) : 1), dm = team ? (opt.boss ? .9 : .6) : 1;
+  const e = { parts, team, root, size, boss:opt.boss, hp, max:hp, mel:st.mel * dm, sht:st.sht * dm, spd:6.3 + Math.min(st.spd, 5) * .5,
+    r:.85 * size, face:team ? 0 : Math.PI, cd:rnd(.6, 1.6), inv:0, stun:0, wind:0, swing:0, aim:0, squash:0, kx:0, kz:0, dash:0, p:0, idle:0, combo:0,
+    walk:0, side:pick([-1, 1]), gunner:opt.gunner };
+  root.position.set(x, 0, z); root.scale.setScalar(size); scene.add(root);
+  e.ring = new T.Mesh(ringGeo, new T.MeshBasicMaterial({ color:team ? '#ff5038' : '#4fe0ff', transparent:true, opacity:.8 }));
+  e.ring.rotation.x = -Math.PI / 2; e.ring.position.y = .03; root.add(e.ring);
+  if (team) { e.bar = new T.Mesh(barGeo, new T.MeshBasicMaterial({ color:'#ff7a50' })); scene.add(e.bar); }
+  G.ents.push(e); return e;
+}
+function remove(e) {
+  scene.remove(e.root); e.ring.material.dispose();
+  if (e.bar) { scene.remove(e.bar); e.bar.material.dispose(); }
+}
+function clearField() {
+  G.ents.forEach(remove); [...G.shots, ...G.bits].forEach(s => scene.remove(s.m));
+  G.ents = []; G.shots = []; G.bits = [];
+}
+const randPart = (s, stage, star = 1) => ({ s, f:Math.random() * 3 | 0, r:Math.min(3, Math.max(star, 1 + (Math.random() * (1 + stage / 4) | 0))), l:1 });
+function enemyBuild(stage, star) {
+  const main = Math.random() * 3 | 0; // condong ke satu jenis supaya bentuknya terbaca
+  return SLOT.map((_, s) => { const p = randPart(s, stage, star); if (Math.random() < .6) p.f = main; p.l = Math.min(maxLv(p), 1 + (stage * .8 | 0)); return p; });
+}
+function nextWave() {
+  const s = save.stage, w = ++G.wave, n = w === 3 ? 1 + Math.min(s / 3 | 0, 2) : 1 + w + Math.min(s / 2 | 0, 3), p = G.me.root.position;
+  const a0 = Math.atan2(-p.z, -p.x);
+  for (let i = 0; i < n; i++) {
+    const a = a0 + (i - (n - 1) / 2) * .5, boss = w === 3 && i === 0;
+    spawn(enemyBuild(s, boss ? 2 : 1), 1, Math.cos(a) * 13, Math.sin(a) * 13, { boss, gunner:!boss && i % 2 === 1 });
+  }
+  say(w === 3 ? 'BOS DATANG!' : 'Gelombang ' + w);
+}
+let sayT;
+function say(t) { $('#msg').textContent = t; clearTimeout(sayT); sayT = setTimeout(() => $('#msg').textContent = '', 1400); }
+function startFight() {
+  clearField(); layProps(save.stage); cloth.material.color.set(CLOTH[(save.stage - 1) % 3]);
+  Object.assign(G, { mode:'fight', wave:0, next:.6, loot:[], over:0, freeze:0, shake:0 });
+  for (const k in act) act[k] = false;
+  G.me = spawn(equipped(), 0, 0, 5);
+  $('#shop').hidden = true; $('#hud').hidden = false; resize();
+}
+function number(pos, txt, color) {
+  const v = pos.clone().setY(2.6).project(cam), d = document.createElement('div');
+  d.className = 'num'; d.textContent = txt; d.style.color = color;
+  d.style.left = (v.x + 1) / 2 * innerWidth + 'px'; d.style.top = (1 - v.y) / 2 * innerHeight + 'px';
+  d.onanimationend = () => d.remove(); document.body.append(d);
+}
+function spray(pos, n, colors, v = 6) {
+  for (let i = 0; i < n; i++) {
+    const m = new T.Mesh(bitGeo, MAT(pick(colors))); m.position.copy(pos).setY(1.2); scene.add(m);
+    G.bits.push({ m, x:rnd(-v, v), y:rnd(2, v + 2), z:rnd(-v, v), t:rnd(.4, .9) });
+  }
+}
+function hurt(e, dmg, dx, dz, push) {
+  if (e.inv > 0 || e.hp <= 0) return false;
+  dmg = Math.max(1, Math.round(dmg * rnd(.9, 1.1))); e.hp -= dmg; e.squash = 1;
+  const k = push / (Math.hypot(dx, dz) || 1) / e.size ** 2; e.kx += dx * k; e.kz += dz * k;
+  number(e.root.position, dmg, e.team ? '#ffe08a' : '#ff8a70'); spray(e.root.position, 4, [ST, MU]);
+  sfx(rnd(500, 900), .09, 'square', 120, .05); G.shake = Math.max(G.shake, e.team ? .12 : .3);
+  if (e.hp <= 0) {
+    spray(e.root.position, e.boss ? 40 : 16, e.parts.map(p => FAM[p.f].c), 9); sfx(220, .4, 'sawtooth', 40, .08);
+    if (e.team) G.loot.push(...e.parts); else G.over = -1;
+    G.freeze = .08;
+  }
+  return true;
+}
+const foes = e => G.ents.filter(o => o.team !== e.team && o.hp > 0);
+const vec = (a, b) => { const p = a.root.position, q = b.root.position, x = q.x - p.x, z = q.z - p.z; return { x, z, d:Math.hypot(x, z), a:Math.atan2(x, z) }; };
+const nearest = e => foes(e).map(o => ({ o, v:vec(e, o) })).sort((a, b) => a.v.d - b.v.d)[0];
+const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+const heat = e => 1 + .6 * e.p / 100;
+
+function melee(e) {
+  const w = MEL[e.parts[4].f], big = !e.team && e.combo === 2; e.combo = (e.combo + 1) % 3;
+  e.swing = 1; sfx(180, .1, 'triangle', 60, .08);
+  let hit = false;
+  for (const o of foes(e)) {
+    const v = vec(e, o);
+    if (v.d - o.r < w.reach * e.size && Math.abs(turn(e.face, v.a)) < w.arc)
+      hit = hurt(o, e.mel * w.d * (big ? 1.6 : 1) * heat(e), v.x, v.z, big ? 14 : 5) || hit;
+  }
+  if (hit && !e.team) G.freeze = big ? .07 : .035;
+  return w.cd;
+}
+// Terjangan satwa: tiap lawan hanya kena sekali per terjangan, termasuk kalau ia berhasil menghindar.
+function pounce(e, a, t) { e.dash = t; e.dx = Math.sin(a); e.dz = Math.cos(a); e.ram = []; }
+function ram(e) {
+  for (const o of foes(e)) if (!e.ram.includes(o) && vec(e, o).d < o.r + e.r + .4) {
+    e.ram.push(o); if (hurt(o, e.mel * .9 * heat(e), e.dx, e.dz, 12) && !e.team) G.freeze = .05;
+  }
+}
+function bullet(e, a, v, dmg) {
+  const m = new T.Mesh(shotGeo, MAT(e.team ? '#ff6a4a' : '#ffe9a0')); m.scale.setScalar(e.size);
+  m.position.copy(e.root.position).add(new T.Vector3(Math.sin(a) * e.r, 1.45, Math.cos(a) * e.r)); scene.add(m);
+  G.shots.push({ m, x:Math.sin(a) * v, z:Math.cos(a) * v, dmg, team:e.team, t:1.6 });
+}
+function shoot(e) {
+  const g = GUN[e.parts[5].f], v = e.team ? g.v * .55 : g.v; e.aim = .3; sfx(700, .08, 'square', 200, .035);
+  if (e.boss) for (let i = 0; i < 12; i++) bullet(e, e.face + i * Math.PI / 6, 8, e.sht * .7);
+  else for (let i = 0; i < g.n; i++) bullet(e, e.face + (i - (g.n - 1) / 2) * g.spread, v, e.sht * g.d * heat(e));
+  return g.cd;
+}
+function vent(e) {
+  const f = e.parts[1].f, q = e.p / 100, rad = 3 + 4 * q;
+  for (const o of foes(e)) { const v = vec(e, o); if (v.d - o.r < rad) hurt(o, (e.mel + e.sht) * 2 * q * (f === 0 ? 1.5 : 1), v.x, v.z, 18); }
+  if (f === 1) for (let i = 0; i < 12; i++) bullet(e, i * Math.PI / 6, 20, e.sht * q);
+  if (f === 2) { const h = Math.round(Math.min(e.max - e.hp, e.max * .25 * q)); e.hp += h; if (h) number(e.root.position, '+' + h, '#a8f08a'); }
+  spray(e.root.position, 26, ['#ffffff', '#e8e4da'], rad * 2); sfx(1200, .5, 'sawtooth', 90, .07);
+  e.p = 0; e.inv = .4; G.shake = .4;
+}
+function move(e, vx, vz, dt) {
+  const p = e.root.position; p.x += (vx + e.kx) * dt; p.z += (vz + e.kz) * dt;
+  const f = Math.exp(-7 * dt); e.kx *= f; e.kz *= f;
+  const out = (q, r) => { const x = p.x - q.x, z = p.z - q.z, d = Math.hypot(x, z) || .01; if (d < r) { p.x += x / d * (r - d); p.z += z / d * (r - d); } };
+  props.children.forEach(o => out(o.position, o.userData.r + e.r));
+  for (const o of G.ents) if (o !== e && o.hp > 0 && e.dash <= 0) out(o.root.position, (o.r + e.r) * .85);
+  const d = Math.hypot(p.x, p.z), lim = R - e.r; if (d > lim) { p.x *= lim / d; p.z *= lim / d; }
+  e.walk += Math.hypot(vx, vz) * dt * 2.2; e.moving = Math.hypot(vx, vz) > .5;
+}
+function playerTick(e, dt) {
+  let x = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + stick.x;
+  let z = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0) + stick.y;
+  const l = Math.hypot(x, z); if (l > 1) { x /= l; z /= l; }
+  e.idle += dt; if (e.idle > .6) e.p = Math.max(0, e.p - 26 * dt);
+  if (e.stun > 0) { if (Math.random() < .3) spray(e.root.position, 1, ['#ffffff'], 3); return move(e, 0, 0, dt); }
+  const use = n => { e.p += n; e.idle = 0; if (e.p >= 100) { e.p = 0; e.stun = 1.6; say('Uap jebol! Satwa macet'); sfx(90, .8, 'sawtooth', 50, .1); } };
+  if (l > .1 && e.aim <= 0 && e.swing <= 0) e.face += turn(e.face, Math.atan2(x, z)) * Math.min(1, 14 * dt);
+  if (act.dash && e.dash <= -.25) {
+    pounce(e, l > .1 ? Math.atan2(x, z) : e.face, .18); e.inv = .28; use(14); sfx(300, .15, 'triangle', 700, .06);
+  } else if (act.vent && e.p >= 30) vent(e);
+  else if ((act.mel || act.sht) && e.cd <= 0) {
+    const t = nearest(e); if (t && t.v.d < (act.mel ? 6 : 18)) e.face = t.v.a;
+    if (act.mel) { if (t && t.v.d < 6 && t.v.d > 1.6) { e.kx += Math.sin(e.face) * 9; e.kz += Math.cos(e.face) * 9; } e.cd = melee(e); use(20 * e.cd); }
+    else { e.cd = shoot(e); use(22 * e.cd); }
+  }
+  act.dash = act.vent = false;
+  if (e.dash > 0) { move(e, e.dx * 22, e.dz * 22, dt); ram(e); } else move(e, x * e.spd, z * e.spd, dt);
+}
+// Benar kalau ada perabot di garis antara a dan b.
+function blocked(a, b) {
+  const p = a.root.position, v = vec(a, b), l = v.d || 1;
+  return props.children.some(o => {
+    const x = o.position.x - p.x, z = o.position.z - p.z, t = Math.max(0, Math.min(v.d, (x * v.x + z * v.z) / l));
+    return Math.hypot(x - v.x / l * t, z - v.z / l * t) < o.userData.r + .2;
+  });
+}
+function enemyTick(e, dt) {
+  const v = vec(e, G.me), near = MEL[e.parts[4].f].reach * e.size * .8 + G.me.r;
+  if (e.wind > 0) {
+    if ((e.wind -= dt) <= 0) { if (e.gunner) shoot(e); else { pounce(e, e.face, .26); sfx(260, .2, 'sawtooth', 90, .06); } e.cd = rnd(1, 2); if (e.boss) e.gunner = Math.random() < .5; }
+    return move(e, 0, 0, dt);
+  }
+  if (e.dash > 0) { move(e, e.dx * 18, e.dz * 18, dt); return ram(e); }
+  e.face += turn(e.face, v.a) * Math.min(1, 7 * dt);
+  const want = e.gunner ? 8 : near, s = e.spd * (e.boss ? .5 : .6);
+  const wall = blocked(e, G.me), go = wall || v.d > want ? 1 : e.gunner && v.d < want - 3 ? -1 : 0, st = wall ? 1.2 : go === 1 && !e.gunner ? .25 : .6;
+  const ux = v.x / (v.d || 1), uz = v.z / (v.d || 1);
+  if (!wall && Math.random() < dt * .4) e.side *= -1;
+  move(e, (ux * go - uz * st * e.side) * s, (uz * go + ux * st * e.side) * s, dt);
+  if (e.cd <= 0 && !wall && v.d < (e.gunner ? 13 : near + 2.5)) { e.wind = e.boss ? .75 : .55; e.face = v.a; }
+}
+function pose(e, dt) {
+  const u = e.root.userData, sw = e.moving ? Math.sin(e.walk) * .7 : 0;
+  e.swing = Math.max(0, e.swing - dt * 5); e.aim -= dt; e.squash = Math.max(0, e.squash - dt * 6);
+  const leap = e.dash > 0, low = e.wind > 0, paw = e.swing > 0 ? e.combo : -1, bite = paw === 0 ? e.swing : 0;
+  u.fl.rotation.x = leap ? -1.1 : low ? -.3 : paw === 2 ? -1.6 * e.swing : sw;
+  u.fr.rotation.x = leap ? -1.1 : low ? -.3 : paw === 1 ? -1.6 * e.swing : -sw;
+  u.bl.rotation.x = leap ? 1 : low ? .3 : -sw; u.br.rotation.x = leap ? 1 : low ? .3 : sw;
+  u.head.rotation.x = low ? .3 : -.6 * bite; u.head.position.z = .8 + .3 * e.swing;
+  u.tail.rotation.y = calm ? 0 : Math.sin(performance.now() / 350 + e.walk) * .4;
+  u.gun.position.z = -.1 - Math.max(0, e.aim);
+  u.rig.position.y = leap ? .4 : low ? -.05 : e.moving ? Math.abs(Math.sin(e.walk)) * .07 : 0;
+  u.rig.rotation.x = leap ? -.2 : low ? .08 : -.2 * bite;
+  u.rig.rotation.z = e.stun > 0 ? Math.sin(e.stun * 30) * .1 : 0;
+  u.rig.scale.set(1 + e.squash * .18, 1 - e.squash * .18, 1 + e.squash * .18);
+  e.root.rotation.y = e.face;
+  e.ring.scale.setScalar(low ? 2.1 : 1.3); if (e.team) e.ring.material.color.set(low ? '#ffe040' : '#ff5038');
+  if (e.bar) { e.bar.position.copy(e.root.position).setY(2.8 * e.size); e.bar.quaternion.copy(cam.quaternion); e.bar.scale.x = Math.max(.01, e.hp / e.max) * 1.4 * e.size; }
+}
+function step(dt) {
+  for (const e of G.ents) { e.cd -= dt; e.inv -= dt; e.dash -= dt; e.stun -= dt; if (e.hp > 0) (e.team ? enemyTick : playerTick)(e, dt); pose(e, dt); }
+  G.ents = G.ents.filter(e => e.hp > 0 || (remove(e), false));
+  G.shots = G.shots.filter(s => {
+    const p = s.m.position; p.x += s.x * dt; p.z += s.z * dt; s.t -= dt;
+    let dead = s.t <= 0 || props.children.some(o => Math.hypot(o.position.x - p.x, o.position.z - p.z) < o.userData.r);
+    for (const e of G.ents) if (!dead && e.team !== s.team && Math.hypot(e.root.position.x - p.x, e.root.position.z - p.z) < e.r + .2) dead = hurt(e, s.dmg, s.x, s.z, 2);
+    if (dead) scene.remove(s.m); return !dead;
+  });
+  if (G.over) { G.next += dt; if (G.next > 1.2) finish(G.over > 0); return; }
+  if (!G.ents.some(e => e.team)) {
+    if (G.wave === 3) { G.over = 1; G.next = 0; say('MENANG!'); }
+    else if ((G.next -= dt) <= 0) { nextWave(); G.next = 1.2; }
+  }
+}
+function finish(win) {
+  const s = save.stage, baut = win ? 30 + 10 * s : 5 * s * Math.max(0, G.wave - 1) + 10; let got = [];
+  if (win) {
+    // Satu part berbintang tertinggi, lalu dua acak.
+    const pool = G.loot.sort((a, b) => b.r - a.r); got = [pool.shift()];
+    while (got.length < 3) got.push(pool.splice(Math.random() * pool.length | 0, 1)[0]);
+    let id = Math.max(...save.parts.map(p => p.id));
+    got = got.map(p => ({ ...p, l:1, id:++id })); save.parts.push(...got); save.stage++;
+  }
+  save.baut += baut; store(); G.mode = 'end'; $('#hud').hidden = true;
+  $('#end').hidden = false;
+  $('#end > div').innerHTML = `<h1 id="endt">${win ? 'Menang di ' + TABLE[(s - 1) % 3] : 'Satwamu ambyar'}</h1>
+    <p>+${baut} baut${win ? '. Rongsokan yang didapat:' : '. Tingkatkan part lalu coba lagi.'}</p>
+    ${got.map(p => `<div class="part" style="--c:${FAM[p.f].c}"><b>${NAME[p.s][p.f]}</b> ${stars(p)}<br>${SLOT[p.s]}, ${FAM[p.f].n}</div>`).join('')}
+    <button id="back">Ke bengkel</button>`;
+  $('#back').onclick = openShop; $('#back').focus();
+}
+
+/* ---------- Bengkel ---------- */
+let tab = 0;
+const stars = p => `<span aria-label="bintang ${p.r}">${'★'.repeat(p.r)}</span>`;
+function showcase() { clearField(); G.me = spawn(equipped(), 0, 0, 0); G.me.face = 0; }
+function openShop() {
+  G.mode = 'shop'; props.clear(); $('#end').hidden = true; $('#hud').hidden = true; $('#shop').hidden = false;
+  showcase(); renderShop(); resize(); $('#go').focus();
+}
+function renderShop(focus) {
+  const st = buildStat(equipped()), list = save.parts.filter(p => p.s === tab).sort((a, b) => b.r - a.r || b.l - a.l);
+  $('#shop').innerHTML = `<div class="row" style="justify-content:space-between"><h1>GERAM</h1><b>${save.baut} baut</b></div>
+    <div>Satwa rongsok, rakit dari perkakas bekas.</div>
+    <div class="stats">${Object.keys(LABEL).map(k => `<div>${LABEL[k]}<b>${k === 'spd' ? st[k].toFixed(1) : Math.round(st[k])}</b></div>`).join('')}</div>
+    <div>${FAM.map((f, i) => `${st.n[i] >= 3 ? '✔' : '·'} ${f.n} ${st.n[i]}/6: ${st.n[i] >= 3 ? 'bonus' : 'belum ada bonus'} ${f.t}${st.n[i] >= 5 ? ' +40%' : st.n[i] >= 3 ? ' +20%' : ''}`).join('<br>')}<br>Bonus set: 3 part +20%, 5 part +40%.</div>
+    <div>Buang Uap: ${FAM[equipped()[1].f].vent}</div>
+    <button id="go" data-k="go">Lawan ${save.stage}: ${TABLE[(save.stage - 1) % 3]}</button>
+    <h2>Part</h2><div class="row">${SLOT.map((s, i) => `<button class="tab" data-k="t${i}" aria-pressed="${i === tab}">${s}</button>`).join('')}</div>
+    ${list.map(p => { const on = save.eq.includes(p.id), full = p.l >= maxLv(p), s = partStat(p);
+      return `<div class="part ${on ? 'on' : ''}" style="--c:${FAM[p.f].c}"><b>${NAME[p.s][p.f]}</b> ${stars(p)} Lv ${p.l}/${maxLv(p)}
+        <small>${FAM[p.f].n}. ${Object.keys(s).map(k => LABEL[k] + ' ' + s[k].toFixed(k === 'spd' ? 1 : 0)).join(', ')}</small><div class="row">
+        <button data-k="e${p.id}" ${on ? 'disabled' : ''}>${on ? 'Terpasang' : 'Pasang'}</button>
+        <button data-k="u${p.id}" ${full || save.baut < upCost(p) ? 'disabled' : ''}>${full ? 'Maksimal' : 'Tingkatkan (' + upCost(p) + ')'}</button>
+        <button data-k="s${p.id}" ${on ? 'disabled' : ''}>Bongkar (+${scrapVal(p)})</button></div></div>`; }).join('')}
+    <h2>Cara main</h2><div>WASD atau panah untuk jalan. Layar sentuh: geser di area kiri. Setiap aksi menaikkan tekanan uap. Tekanan tinggi menambah damage, tapi 100% bikin satwa macet. Buang uap sebelum jebol. Terjang menabrak musuh dan memberi damage. Musuh juga bisa menerkam: menghindar saat lingkarannya kuning.</div>`;
+  if (focus) $(`[data-k="${focus}"]`)?.focus();
+}
+$('#shop').onclick = ev => {
+  const k = ev.target.closest('[data-k]')?.dataset.k; if (!k) return;
+  if (k === 'go') return startFight();
+  const n = +k.slice(1), p = save.parts.find(q => q.id === n);
+  if (k[0] === 't') tab = n;
+  if (k[0] === 'e') { save.eq[p.s] = n; sfx(400, .12, 'square', 800); showcase(); }
+  if (k[0] === 'u') { save.baut -= upCost(p); p.l++; sfx(500, .2, 'triangle', 1100, .1); }
+  if (k[0] === 's') {
+    if ((p.l > 1 || p.r === 3) && !confirm(`Bongkar ${NAME[p.s][p.f]} bintang ${p.r} level ${p.l}? Part ini hilang permanen.`)) return;
+    save.parts = save.parts.filter(q => q !== p); save.baut += scrapVal(p); sfx(300, .25, 'sawtooth', 60);
+  }
+  store(); renderShop(k);
+};
+
+/* ---------- Input ---------- */
+const KEY = { KeyJ:'mel', KeyK:'sht', Space:'dash', KeyL:'vent' };
+addEventListener('keydown', e => { if (G.mode !== 'fight' || e.ctrlKey || e.metaKey) return;
+  keys[e.code] = true; if (KEY[e.code] && !e.repeat) act[KEY[e.code]] = true;
+  if (KEY[e.code] || e.code.startsWith('Arrow')) e.preventDefault(); });
+addEventListener('keyup', e => { keys[e.code] = false; if (KEY[e.code] === 'mel' || KEY[e.code] === 'sht') act[KEY[e.code]] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; for (const k in act) act[k] = false; stick.x = stick.y = 0; });
+$('#pad').onpointerdown = e => { const a = e.target.closest('button')?.dataset.act; if (a) { act[a] = true; e.preventDefault(); } };
+addEventListener('contextmenu', e => { if (G.mode === 'fight') e.preventDefault(); });
+gl.domElement.onpointerdown = e => {
+  if (e.pointerType === 'mouse') act[e.button === 2 ? 'sht' : 'mel'] = true;
+  else if (stick.id === null) Object.assign(stick, { id:e.pointerId, ox:e.clientX, oy:e.clientY });
+};
+addEventListener('pointermove', e => { if (e.pointerId !== stick.id) return;
+  const x = (e.clientX - stick.ox) / 50, y = (e.clientY - stick.oy) / 50, l = Math.max(1, Math.hypot(x, y)); stick.x = x / l; stick.y = y / l; });
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => {
+  if (e.pointerId === stick.id) Object.assign(stick, { id:null, x:0, y:0 }); else act.mel = act.sht = false; });
+$('#quit').onclick = () => { if (G.mode === 'fight') finish(false); };
+
+/* ---------- Loop ---------- */
+function resize() {
+  const w = innerWidth, h = innerHeight; gl.setSize(w, h); cam.aspect = w / h;
+  // Geser gambar di bengkel supaya satwa tidak tertutup panel.
+  if (G.mode === 'shop') cam.setViewOffset(w, h, w > h ? Math.min(460, w * .46) / 2 : 0, w > h ? 0 : h * .29, w, h); else cam.clearViewOffset();
+  cam.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+const eye = new T.Vector3();
+let last = 0;
+function frame(now) {
+  const dt = Math.min(.033, (now - last) / 1000); last = now;
+  if (G.mode === 'shop') {
+    if (!calm) G.me.face += dt * .6; pose(G.me, dt);
+    cam.position.set(0, 2.6, cam.aspect > 1 ? 6.5 : 10); cam.lookAt(0, 1.4, 0);
+  } else {
+    if (G.mode === 'fight') { if (G.freeze > 0) G.freeze -= dt; else step(dt); }
+    const p = G.me.root.position, k = cam.aspect > 1 ? 1 : 1.35, sh = calm ? 0 : G.shake; G.shake = Math.max(0, G.shake - dt);
+    eye.set(p.x * .85 + rnd(-sh, sh), 13 * k, p.z * .85 + 11 * k + rnd(-sh, sh)); cam.position.copy(eye); cam.lookAt(p.x * .85, .5, p.z * .85);
+    if (G.mode === 'fight') {
+      $('#wave').textContent = `${TABLE[(save.stage - 1) % 3]} ${save.stage}, gelombang ${Math.max(1, G.wave)}/3`;
+      $('#hbar i').style.width = Math.max(0, G.me.hp / G.me.max * 100) + '%';
+      $('#pbar i').style.width = G.me.p + '%'; $('#pbar').classList.toggle('hot', G.me.p > 75);
+      $('#ptxt').textContent = G.me.stun > 0 ? 'MACET!' : `Tekanan uap ${G.me.p | 0}%`;
+    }
+  }
+  G.bits = G.bits.filter(b => { b.t -= dt; b.y -= 18 * dt; const p = b.m.position; p.x += b.x * dt; p.z += b.z * dt; p.y = Math.max(.07, p.y + b.y * dt);
+    b.m.rotation.x += dt * 9; if (b.t <= 0) scene.remove(b.m); return b.t > 0; });
+  gl.render(scene, cam); requestAnimationFrame(frame);
+}
+
+/* ---------- Uji mandiri: buka index.html#test ---------- */
+if (location.hash === '#test') {
+  { const at = (x, z) => ({ root:{ position:{ x, z } } }), g = new T.Group(); g.userData.r = 1; props.add(g);
+    if (!blocked(at(-5, 0), at(5, 0)) || blocked(at(-5, 3), at(5, 3)) || blocked(at(3, 0), at(5, 0))) throw new Error('UJI GAGAL: blocked'); props.clear(); }
+  const ok = (c, m) => { if (!c) throw new Error('UJI GAGAL: ' + m); };
+  const set = n => SLOT.map((_, s) => ({ s, f:s < n ? 0 : 1 + s % 2, r:1, l:1 }));
+  const raw = set(0).reduce((t, p) => t + (partStat(p).mel || 0), 0);
+  ok(Math.abs(buildStat(set(2)).mel - raw) < 1e-9, '2 part tidak memberi bonus');
+  ok(Math.abs(buildStat(set(3)).mel - raw * 1.2) < 1e-9, '3 part +20%');
+  ok(Math.abs(buildStat(set(5)).mel - raw * 1.4) < 1e-9, '5 part +40%');
+  ok(partStat({ s:1, f:0, r:1, l:2 }).hp > 80 && partStat({ s:1, f:0, r:2, l:1 }).hp > 80, 'level dan bintang menaikkan stat');
+  const a = freshSave(); a.baut = 77; ok(parseSave(JSON.stringify(a)).baut === 77, 'simpanan sah terbaca');
+  for (const bad of [null, '', '{', '{}', JSON.stringify({ ...a, eq:[9, 9, 9, 9, 9, 9] }), JSON.stringify({ ...a, baut:-5 })]) ok(parseSave(bad).baut === 30, 'simpanan rusak ditolak: ' + bad);
+  for (let s = 1; s < 40; s++) ok(enemyBuild(s, 2).every(p => p.r >= 2 && p.r <= 3 && p.l <= maxLv(p)), 'part musuh dalam batas');
+  for (const s of [2, 3]) for (const f of [0, 1, 2]) { const g = new T.Group(); BEAST[s][f](g);
+    ok(Math.abs(new T.Box3().setFromObject(g).min.y + 1) < .02, 'kaki satwa menapak: ' + NAME[s][f]); }
+  { const me = spawn(equipped(), 0, 0, 0), foe = spawn(enemyBuild(1, 1), 1, 1, 0);
+    pounce(me, H, .18); ram(me); const hp = foe.hp; ram(me); ok(hp < foe.max && foe.hp === hp, 'satu terjangan kena sekali'); clearField(); }
+  Object.assign(window, { G, act, keys, vec, nearest, step, getSave:() => save }); console.log('UJI LULUS');
+}
+$('#load').remove(); openShop(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>
