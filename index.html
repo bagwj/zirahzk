@@ -5,7 +5,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="data:,">
-<title>GERAM: Satwa Rongsok</title>
+<title>ZIRAHzk: Satwa Rongsok</title>
 <style>
   :root { --ink:#2b1d14; --paper:#f6ead0; --rust:#a8421f; --mint:#7fb89a; --must:#e0a030; }
   * { box-sizing:border-box; }
@@ -269,6 +269,7 @@ function sfx(f, dur, type = 'square', to = f / 2, vol = .06) {
 
 /* ---------- Pertarungan ---------- */
 // Kunci simpanan harus beda dari game lain di domain yang sama, karena localStorage dibagi per domain.
+// Kuncinya tetap 'geram', nama lama game ini, supaya progres pemain tidak hilang.
 let save = parseSave(localStorage.getItem('geram'));
 const store = () => localStorage.setItem('geram', JSON.stringify(save));
 const equipped = () => save.eq.map(id => save.parts.find(p => p.id === id));
@@ -507,7 +508,7 @@ function openShop() {
 }
 function renderShop(focus) {
   const st = buildStat(equipped()), list = save.parts.filter(p => p.s === tab).sort((a, b) => b.r - a.r || b.l - a.l);
-  $('#shop').innerHTML = `<div class="row" style="justify-content:space-between"><h1>GERAM</h1><b>${save.baut} baut</b></div>
+  $('#shop').innerHTML = `<div class="row" style="justify-content:space-between"><h1>ZIRAHzk</h1><b>${save.baut} baut</b></div>
     <div>Satwa rongsok, rakit dari perkakas bekas.</div>
     <div class="stats">${Object.keys(LABEL).map(k => `<div>${LABEL[k]}<b>${k === 'spd' ? st[k].toFixed(1) : Math.round(st[k])}</b></div>`).join('')}</div>
     <div>${FAM.map((f, i) => `${st.n[i] >= 3 ? '✔' : '·'} ${f.n} ${st.n[i]}/6: ${st.n[i] >= 3 ? 'bonus' : 'belum ada bonus'} ${f.t}${st.n[i] >= 5 ? ' +40%' : st.n[i] >= 3 ? ' +20%' : ''}`).join('<br>')}<br>Bonus set: 3 part +20%, 5 part +40%.</div>
