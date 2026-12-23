@@ -251,6 +251,9 @@ function layProps(stage) {
   for (let i = 0; i < 5; i++) {
     const g = new T.Group(), a = i * 1.257 + stage * .7, d = 8 + (i * stage) % 4;
     g.userData.r = make[(i + stage) % 4](g); g.position.set(Math.cos(a) * d, 0, Math.sin(a) * d); props.add(g);
+    g.userData.h = new T.Box3().setFromObject(g).max.y;
+    // Bahan disalin supaya perabot bisa memudar tanpa ikut memudarkan satwa yang berwarna sama.
+    for (const m of g.children) { m.material = m.material.clone(); m.material.transparent = true; }
   }
 }
 
@@ -413,13 +416,20 @@ function playerTick(e, dt) {
   act.dash = act.vent = false;
   if (e.dash > 0) { move(e, e.dx * 22, e.dz * 22, dt); ram(e); } else move(e, x * e.spd, z * e.spd, dt);
 }
+// Jarak perabot o dari garis yang berawal di p dan berakhir di p + (x, z).
+function gap(o, p, x, z) {
+  const a = o.position.x - p.x, b = o.position.z - p.z, t = Math.max(0, Math.min(1, (a * x + b * z) / (x * x + z * z || 1)));
+  return Math.hypot(a - x * t, b - z * t);
+}
 // Benar kalau ada perabot di garis antara a dan b.
 function blocked(a, b) {
-  const p = a.root.position, v = vec(a, b), l = v.d || 1;
-  return props.children.some(o => {
-    const x = o.position.x - p.x, z = o.position.z - p.z, t = Math.max(0, Math.min(v.d, (x * v.x + z * v.z) / l));
-    return Math.hypot(x - v.x / l * t, z - v.z / l * t) < o.userData.r + .2;
-  });
+  const v = vec(a, b);
+  return props.children.some(o => gap(o, a.root.position, v.x, v.z) < o.userData.r + .2);
+}
+// Benar kalau perabot o menutupi e dari kamera. Garis pandang hanya terhalang selama masih lebih rendah dari puncak o.
+function covers(o, e) {
+  const p = e.root.position, k = o.userData.h / cam.position.y;
+  return gap(o, p, (cam.position.x - p.x) * k, (cam.position.z - p.z) * k) < o.userData.r + e.r * .6;
 }
 function enemyTick(e, dt) {
   const v = vec(e, G.me), near = MEL[e.parts[4].f].reach * e.size * .8 + G.me.r;
@@ -565,6 +575,10 @@ function frame(now) {
     if (G.mode === 'fight') { if (G.freeze > 0) G.freeze -= dt; else step(dt); }
     const p = G.me.root.position, k = cam.aspect > 1 ? 1 : 1.35, sh = calm ? 0 : G.shake; G.shake = Math.max(0, G.shake - dt);
     eye.set(p.x * .85 + rnd(-sh, sh), 13 * k, p.z * .85 + 11 * k + rnd(-sh, sh)); cam.position.copy(eye); cam.lookAt(p.x * .85, .5, p.z * .85);
+    for (const o of props.children) {
+      const to = G.ents.some(e => covers(o, e)) ? .3 : 1;
+      for (const m of o.children) m.material.opacity += (to - m.material.opacity) * Math.min(1, dt * 12);
+    }
     if (G.mode === 'fight') {
       $('#wave').textContent = `${TABLE[(save.stage - 1) % 3]} ${save.stage}, gelombang ${Math.max(1, G.wave)}/3`;
       $('#hbar i').style.width = Math.max(0, G.me.hp / G.me.max * 100) + '%';
@@ -580,7 +594,9 @@ function frame(now) {
 /* ---------- Uji mandiri: buka index.html#test ---------- */
 if (location.hash === '#test') {
   { const at = (x, z) => ({ root:{ position:{ x, z } } }), g = new T.Group(); g.userData.r = 1; props.add(g);
-    if (!blocked(at(-5, 0), at(5, 0)) || blocked(at(-5, 3), at(5, 3)) || blocked(at(3, 0), at(5, 0))) throw new Error('UJI GAGAL: blocked'); props.clear(); }
+    if (!blocked(at(-5, 0), at(5, 0)) || blocked(at(-5, 3), at(5, 3)) || blocked(at(3, 0), at(5, 0))) throw new Error('UJI GAGAL: blocked'); props.clear();
+    g.userData.h = 3.6; cam.position.set(0, 13, 11); const sees = (x, z) => !covers(g, { r:.85, ...at(x, z) });
+    if (sees(0, -2) || !sees(0, 2) || !sees(2.5, 0) || !sees(0, -7)) throw new Error('UJI GAGAL: covers'); }
   const ok = (c, m) => { if (!c) throw new Error('UJI GAGAL: ' + m); };
   const set = n => SLOT.map((_, s) => ({ s, f:s < n ? 0 : 1 + s % 2, r:1, l:1 }));
   const raw = set(0).reduce((t, p) => t + (partStat(p).mel || 0), 0);
